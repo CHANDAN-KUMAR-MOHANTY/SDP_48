@@ -81,6 +81,24 @@ public class DispatchService {
 				System.err.println("[DispatchService] Warning: Could not update equipment status: " + ex.getMessage());
 			}
 
+			// Workflow step: Notify contractor that equipment is ready for dispatch
+			try {
+				String recipient = resolveContractorUsername(saved.getBookingReference());
+				sendDispatchNotification(
+					recipient,
+					saved.getBookingReference(),
+					saved.getEquipmentId(),
+					saved.getEquipmentName(),
+					"READY_FOR_DISPATCH",
+					"Equipment Scheduled & Ready for Dispatch",
+					"Equipment [" + (saved.getEquipmentName() != null ? saved.getEquipmentName() : "ID #" + saved.getEquipmentId())
+						+ "] is scheduled and ready for dispatch to " + saved.getSiteLocation()
+						+ ". Tracking: " + saved.getDispatchTrackingNumber()
+				);
+			} catch (Exception notifEx) {
+				System.err.println("[DispatchService] Warning: Could not notify ready for dispatch: " + notifEx.getMessage());
+			}
+
 			response.put("code", 200);
 			response.put("status", "Asset Dispatch Scheduled Successfully");
 			response.put("dispatchTrackingNumber", saved.getDispatchTrackingNumber());
@@ -145,6 +163,48 @@ public class DispatchService {
 			System.err.println("[DispatchService] Warning: Could not sync equipment status: " + ex.getMessage());
 		}
 
+		// Trigger notifications based on dispatch lifecycle status
+		try {
+			String recipient = resolveContractorUsername(dispatch.getBookingReference());
+			String eqName = dispatch.getEquipmentName() != null ? dispatch.getEquipmentName() : "Equipment #" + dispatch.getEquipmentId();
+
+			if ("IN_TRANSIT".equalsIgnoreCase(upperStatus) || "DISPATCHED".equalsIgnoreCase(upperStatus)) {
+				sendDispatchNotification(
+					recipient,
+					dispatch.getBookingReference(),
+					dispatch.getEquipmentId(),
+					eqName,
+					"EQUIPMENT_DISPATCHED",
+					"Equipment Dispatched & In Transit",
+					"Machine [" + eqName + "] has been dispatched to " + dispatch.getSiteLocation()
+						+ ". Tracking Number: " + dispatch.getDispatchTrackingNumber()
+				);
+			} else if ("DELIVERED_ON_SITE".equalsIgnoreCase(upperStatus)) {
+				sendDispatchNotification(
+					recipient,
+					dispatch.getBookingReference(),
+					dispatch.getEquipmentId(),
+					eqName,
+					"DELIVERED_ON_SITE",
+					"Equipment Delivered to Job Site",
+					"Machine [" + eqName + "] has arrived and was delivered to " + dispatch.getSiteLocation()
+						+ ". It is now ready for site operations."
+				);
+			} else if ("RETURNED".equalsIgnoreCase(upperStatus)) {
+				sendDispatchNotification(
+					recipient,
+					dispatch.getBookingReference(),
+					dispatch.getEquipmentId(),
+					eqName,
+					"EQUIPMENT_AVAILABLE",
+					"Equipment Returned & Available for Rental",
+					"Equipment [" + eqName + "] rental period has ended and asset was returned. Machine is now AVAILABLE for new rentals."
+				);
+			}
+		} catch (Exception notifEx) {
+			System.err.println("[DispatchService] Warning: Could not trigger status notification: " + notifEx.getMessage());
+		}
+
 		response.put("code", 200);
 		response.put("status", "Dispatch Status Updated Successfully");
 		response.put("dispatchTrackingNumber", dispatch.getDispatchTrackingNumber());
@@ -194,5 +254,50 @@ public class DispatchService {
 			response.put("message", e.getMessage());
 		}
 		return response;
+	}
+
+	private void sendDispatchNotification(String recipient, String bookingRef, Long equipmentId, String equipmentName, String type, String title, String message) {
+		try {
+			String notifBase = getServiceBaseUrl("notificationservice");
+			String notifUrl = notifBase + "/api/notifications/send";
+			RestClient client = RestClient.create();
+
+			Map<String, Object> body = new HashMap<>();
+			body.put("recipientUsername", recipient != null ? recipient : "contractor_user");
+			body.put("bookingReference", bookingRef);
+			body.put("equipmentId", equipmentId);
+			body.put("equipmentName", equipmentName);
+			body.put("notificationType", type);
+			body.put("title", title);
+			body.put("message", message);
+
+			client.post()
+					.uri(notifUrl)
+					.contentType(MediaType.APPLICATION_JSON)
+					.body(body)
+					.retrieve()
+					.toBodilessEntity();
+		} catch (Exception ex) {
+			System.err.println("[DispatchService] Warning: Could not send notification: " + ex.getMessage());
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private String resolveContractorUsername(String bookingRef) {
+		try {
+			String rentalBase = getServiceBaseUrl("rentalservice");
+			String url = rentalBase + "/api/rentals/reference/" + bookingRef;
+			RestClient client = RestClient.create();
+			Map<String, Object> resp = client.get()
+					.uri(url)
+					.accept(MediaType.APPLICATION_JSON)
+					.retrieve()
+					.body(Map.class);
+			if (resp != null && resp.containsKey("booking")) {
+				Map<String, Object> b = (Map<String, Object>) resp.get("booking");
+				return (String) b.get("contractorUsername");
+			}
+		} catch (Exception ignored) {}
+		return "contractor_user";
 	}
 }

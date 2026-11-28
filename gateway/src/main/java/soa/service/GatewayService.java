@@ -71,10 +71,39 @@ public class GatewayService {
 		try {
 			return spec.retrieve().body(String.class);
 		} catch (Exception e) {
+			// If dispatch to registered IP (e.g. Wi-Fi IP blocked by Windows Firewall) times out, retry on localhost loopback
+			try {
+				String loopbackUrl = String.format("http://localhost:%d/%s", instance.getPort(), cleanEndpoint);
+				if (!loopbackUrl.equalsIgnoreCase(targetUrl)) {
+					System.out.println("[Gateway LoadBalancer] LAN IP connection failed (" + e.getMessage() + "). Retrying via loopback: " + loopbackUrl);
+					RestClient.RequestBodySpec retrySpec;
+					if (method == HttpMethod.POST) {
+						retrySpec = client.post().uri(loopbackUrl);
+					} else if (method == HttpMethod.PUT) {
+						retrySpec = client.put().uri(loopbackUrl);
+					} else {
+						retrySpec = client.method(method).uri(loopbackUrl);
+					}
+					if (authHeader != null && !authHeader.isBlank()) {
+						retrySpec.header("Authorization", authHeader);
+					}
+					if (data != null) {
+						retrySpec.contentType(MediaType.APPLICATION_JSON).body(data);
+					}
+					return retrySpec.retrieve().body(String.class);
+				}
+			} catch (Exception retryEx) {
+				System.err.println("[Gateway LoadBalancer] Loopback retry also failed: " + retryEx.getMessage());
+			}
+
+			String hint = "Failed to connect to " + serviceName + " on port " + instance.getPort()
+					+ ". Please verify that " + serviceName + " (Port " + instance.getPort() + ") is actively running in STS/Eclipse.";
+
 			return Map.of(
 				"code", 500,
 				"status", "Gateway Dispatch Error",
-				"message", e.getMessage()
+				"message", e.getMessage(),
+				"hint", hint
 			);
 		}
 	}

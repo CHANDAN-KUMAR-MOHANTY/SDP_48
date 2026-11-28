@@ -31,7 +31,7 @@ public class GatewayController {
 			"system", "BuildAsset Logistics Enterprise Gateway",
 			"status", "UP",
 			"routing", "Dynamic Eureka Registry Routing with Round-Robin Load Balancing",
-			"services", new String[]{"contractorservice", "equipmentservice", "rentalservice", "dispatchservice"}
+			"services", new String[]{"contractorservice", "equipmentservice", "rentalservice", "dispatchservice", "notificationservice", "paymentservice"}
 		);
 	}
 

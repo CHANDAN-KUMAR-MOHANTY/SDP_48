@@ -116,6 +116,32 @@ echo.
 
 echo.
 echo =========================================================================
+echo [STEP 9] Payment Processing and Official Receipt Generation
+echo =========================================================================
+echo 9a. Processing rental payment with tax calculation...
+curl -s -X POST "%GATEWAY_URL%/paymentservice/api/payments/pay" ^
+  -H "Content-Type: application/json" ^
+  -d "{\"bookingReference\":\"BA-RENT-DEMO-01\",\"paymentMethod\":\"UPI\"}"
+echo.
+
+echo 9b. Retrieving receipt by booking reference...
+curl -s -X GET "%GATEWAY_URL%/paymentservice/api/payments/receipt/booking/BA-RENT-DEMO-01"
+echo.
+
+echo.
+echo =========================================================================
+echo [STEP 10] Equipment Lifecycle Notifications
+echo =========================================================================
+echo 10a. Querying all notifications for contractor infra_lead_01...
+curl -s -X GET "%GATEWAY_URL%/notificationservice/api/notifications/user/infra_lead_01"
+echo.
+
+echo 10b. Querying unread notifications...
+curl -s -X GET "%GATEWAY_URL%/notificationservice/api/notifications/user/infra_lead_01/unread"
+echo.
+
+echo.
+echo =========================================================================
 echo [SUCCESS] End-to-End User and Integration Demonstration Complete!
 echo =========================================================================
 pause
