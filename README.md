@@ -50,6 +50,8 @@ Built in strict accordance with the SOA architecture conventions, coding pattern
 | **`equipmentservice`** | `8082` | Spring Web, Spring Data JPA, PostgreSQL | Heavy machinery catalog CRUD, availability filtering & real-time status management |
 | **`rentalservice`** | `8083` | Spring Web, Spring Data JPA, RestClient, PostgreSQL | Rental booking, **duration calculation workflow**, total cost computation, inter-service equipment lock |
 | **`dispatchservice`** | `8084` | Spring Web, Spring Data JPA, RestClient, PostgreSQL | Multi-site asset tracking, dispatch scheduling, supervisor contacts & **equipment status synchronization** |
+| **`notificationservice`** | `8085` | Spring Web, Spring Data JPA, DiscoveryClient, PostgreSQL | Equipment lifecycle alerts: **ready for dispatch**, **dispatched in-transit**, **returned & available** |
+| **`paymentservice`** | `8086` | Spring Web, Spring Data JPA, RestClient, PostgreSQL | Rental payments, 18% GST calculation, **itemized JSON receipt** & **printable HTML receipt page** |
 
 ---
 
@@ -70,22 +72,26 @@ Built in strict accordance with the SOA architecture conventions, coding pattern
 ### Option A: In Spring Tool Suite (STS) / Eclipse
 1. Open STS / Eclipse.
 2. Go to **File -> Import -> Maven -> Existing Maven Projects**.
-3. Browse to `E:\SOA_S52\SDP_48` and select all 6 projects:
+3. Browse to `E:\SOA_S52\SDP_48` and select all 8 projects:
    - `eurekaserver`
    - `gateway`
    - `contractorservice`
    - `equipmentservice`
    - `rentalservice`
    - `dispatchservice`
+   - `notificationservice`
+   - `paymentservice`
 4. Click **Finish**.
 5. Start the services **in the following order**:
-   1. `EurekaserverApplication.java` (Wait for console to show port 9000 active)
+   1. `EurekaserverApplication.java` (Port 9000 - Wait for console to show port active)
    2. `EquipmentserviceApplication.java` (Port 8082)
    3. `ContractorserviceApplication.java` (Port 8081)
    4. `RentalserviceApplication.java` (Port 8083)
-   5. `DispatchserviceApplication.java` (Port 8084)
-   6. `GatewayApplication.java` (Port 8000)
-6. Open your browser to **http://localhost:9000** to view the Netflix Eureka Dashboard and confirm all 5 clients are registered.
+   5. `NotificationserviceApplication.java` (Port 8085)
+   6. `PaymentserviceApplication.java` (Port 8086)
+   7. `DispatchserviceApplication.java` (Port 8084)
+   8. `GatewayApplication.java` (Port 8000)
+6. Open your browser to **http://localhost:9000** to view the Netflix Eureka Dashboard and confirm all 7 microservice clients are registered.
 
 ---
 
@@ -245,7 +251,64 @@ When the rental period concludes, update the dispatch status to `RETURNED`:
 ```bash
 curl -i -X PUT "http://localhost:8000/dispatchservice/api/dispatch/1/status?status=RETURNED"
 ```
-The asset is automatically marked as `AVAILABLE` back at `Central Depot Yard`!
+The asset is automatically marked as `AVAILABLE` back at `Central Depot Yard` and a notification is sent that the machine is ready for new rentals!
+
+---
+
+### Step 7: Process Payment & Generate Itemized Receipt (Payment Service)
+Process payment for the rental booking:
+```bash
+curl -i -X POST http://localhost:8000/paymentservice/api/payments/pay \
+  -H "Content-Type: application/json" \
+  -d '{
+    "bookingReference": "BA-RENT-83921",
+    "paymentMethod": "UPI"
+  }'
+```
+**Expected Response (`200 OK`)**:
+```json
+{
+  "code": 200,
+  "status": "Payment Processed Successfully",
+  "transactionId": "TXN-PAY-592810",
+  "bookingReference": "BA-RENT-83921",
+  "totalAmount": 1947.0,
+  "receiptUrl": "/paymentservice/api/payments/receipt/TXN-PAY-592810/view"
+}
+```
+
+View the JSON Receipt:
+```bash
+curl -i -X GET http://localhost:8000/paymentservice/api/payments/receipt/TXN-PAY-592810
+```
+
+Open or print the **styled HTML Receipt Page** directly in your browser:
+```
+http://localhost:8000/paymentservice/api/payments/receipt/TXN-PAY-592810/view
+```
+
+---
+
+### Step 8: View Equipment & Dispatch Notifications (Notification Service)
+Check all incoming notifications for a contractor:
+```bash
+curl -i -X GET http://localhost:8000/notificationservice/api/notifications/user/infra_lead_01
+```
+
+Check unread notifications:
+```bash
+curl -i -X GET http://localhost:8000/notificationservice/api/notifications/user/infra_lead_01/unread
+```
+
+Mark a notification as read:
+```bash
+curl -i -X PUT http://localhost:8000/notificationservice/api/notifications/1/read
+```
+
+View notifications for a specific equipment machine:
+```bash
+curl -i -X GET http://localhost:8000/notificationservice/api/notifications/equipment/1
+```
 
 ---
 

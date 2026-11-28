@@ -39,6 +39,8 @@ desktop.ini
 !.mvn/wrapper/*.jar
 *.war
 *.ear
+frontend/node_modules/
+frontend/dist/
 
 # Spring Boot
 spring-shell.log
